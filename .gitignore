@@ -1,0 +1,14 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Model weights (Optional: keep if you want to version control the trained model, usually ignored if large)
+# models/
+
+# IDEs
+.vscode/
+.idea/

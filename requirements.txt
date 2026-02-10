@@ -1,0 +1,8 @@
+tensorflow
+numpy
+pandas
+scikit-learn
+flask
+matplotlib
+seaborn
+# tensorflow-federated # Uncomment if running on Linux/WSL, otherwise we use custom simulation

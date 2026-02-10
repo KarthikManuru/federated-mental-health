@@ -1,0 +1,184 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Federated Mental Health</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen text-gray-800">
+    <div class="container mx-auto px-4 py-8">
+        <header class="mb-8 text-center">
+            <h1 class="text-4xl font-bold text-blue-600 mb-2">Federated Learning for Mental Health</h1>
+            <p class="text-lg text-gray-600">Privacy-Preserving Multimodal Prediction (CNN-LSTM)</p>
+        </header>
+
+        <!-- Status & Controls -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <h2 class="text-xl font-semibold mb-4 text-blue-500">System Status</h2>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="font-medium">Federated Status:</span>
+                    <span id="status-badge" class="px-3 py-1 rounded-full text-sm font-bold bg-gray-200 text-gray-700">Idle</span>
+                </div>
+                <button id="train-btn" onclick="startTraining()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition">
+                    Start Federated Training
+                </button>
+            </div>
+            
+            <div class="bg-white p-6 rounded-lg shadow-md">
+                <h2 class="text-xl font-semibold mb-4 text-green-500">Patient Diagnostic Demo</h2>
+                <p class="mb-4 text-sm text-gray-500">Simulate a diagnosis prediction based on physiological and behavioral data.</p>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="font-medium">Risk Score:</span>
+                    <span id="risk-score" class="font-bold">-</span>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="font-medium">Prediction:</span>
+                    <span id="prediction-text" class="font-bold text-gray-700">-</span>
+                </div>
+                <button onclick="predict()" class="w-full border-2 border-green-500 text-green-500 hover:bg-green-50 font-bold py-2 px-4 rounded transition">
+                    Run Prediction
+                </button>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8">
+            <h2 class="text-xl font-semibold mb-4">Global Model Performance (Accuracy per Round)</h2>
+            <canvas id="accuracyChart" height="100"></canvas>
+        </div>
+        
+        <!-- Logs (Optional) -->
+        <div class="bg-white p-6 rounded-lg shadow-md">
+             <h2 class="text-xl font-semibold mb-4">Training Logs</h2>
+             <div id="logs" class="h-40 overflow-y-auto font-mono text-sm bg-gray-50 p-4 rounded border border-gray-200">
+                 System ready...
+             </div>
+        </div>
+
+    </div>
+
+    <script>
+        let chart;
+        
+        function initChart() {
+            const ctx = document.getElementById('accuracyChart').getContext('2d');
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Global Accuracy',
+                        data: [],
+                        borderColor: 'rgb(59, 130, 246)',
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: { beginAtZero: true, max: 1.0 }
+                    }
+                }
+            });
+        }
+
+        function log(msg) {
+            const logs = document.getElementById('logs');
+            logs.innerHTML += `<div>> ${msg}</div>`;
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        async function startTraining() {
+            const btn = document.getElementById('train-btn');
+            btn.disabled = true;
+            btn.innerText = "Training initialized...";
+            
+            try {
+                const res = await fetch('/api/train', { method: 'POST' });
+                const data = await res.json();
+                if (data.status === 'success') {
+                    log('Training started on server...');
+                    pollStatus();
+                } else {
+                    log('Error: ' + data.message);
+                    btn.disabled = false;
+                    btn.innerText = "Start Federated Training";
+                }
+            } catch (e) {
+                log('Connection error');
+                btn.disabled = false;
+                btn.innerText = "Start Federated Training";
+            }
+        }
+
+        async function pollStatus() {
+            const badge = document.getElementById('status-badge');
+            const btn = document.getElementById('train-btn');
+            
+            const interval = setInterval(async () => {
+                try {
+                    const res = await fetch('/api/status');
+                    const data = await res.json();
+                    
+                    if (data.is_training) {
+                        badge.className = "px-3 py-1 rounded-full text-sm font-bold bg-yellow-200 text-yellow-800";
+                        badge.innerText = "Training...";
+                        btn.disabled = true;
+                        btn.innerText = "Training in Progress...";
+                    } else {
+                        badge.className = "px-3 py-1 rounded-full text-sm font-bold bg-green-200 text-green-800";
+                        badge.innerText = "Completed / Idle";
+                        btn.disabled = false;
+                        btn.innerText = "Start Federated Training";
+                        clearInterval(interval);
+                    }
+
+                    // Update Chart
+                    if (data.metrics && data.metrics.length > 0) {
+                        const rounds = data.metrics.map(m => `Round ${m.round}`);
+                        const accs = data.metrics.map(m => m.accuracy);
+                        
+                        chart.data.labels = rounds;
+                        chart.data.datasets[0].data = accs;
+                        chart.update();
+                        
+                        // Log latest round
+                        const lastMetric = data.metrics[data.metrics.length - 1];
+                        // Simple check to avoid spamming logs (only log if new round)
+                        // For demo, just logging last status is fine
+                        // log(`Round ${lastMetric.round}: Accuracy ${lastMetric.accuracy.toFixed(4)}`);
+                    }
+
+                } catch (e) {
+                    console.error(e);
+                }
+            }, 2000);
+        }
+
+        async function predict() {
+            try {
+                const res = await fetch('/api/predict', { method: 'POST' });
+                const data = await res.json();
+                
+                document.getElementById('risk-score').innerText = data.risk_score.toFixed(2);
+                const predText = document.getElementById('prediction-text');
+                predText.innerText = data.prediction;
+                
+                if (data.prediction === 'High Risk') {
+                    predText.className = "font-bold text-red-600";
+                } else {
+                    predText.className = "font-bold text-green-600";
+                }
+                log(`Prediction run: ${data.prediction} (${data.risk_score.toFixed(2)})`);
+            } catch (e) {
+                log("Prediction failed");
+            }
+        }
+
+        initChart();
+    </script>
+</body>
+</html>
